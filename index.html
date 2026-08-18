@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jungle Explorer – Der verlorene Tempel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',Arial,sans-serif; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; z-index:10; }
+  #bars { position:absolute; top:16px; left:16px; width:230px; }
+  .bar { height:13px; border-radius:7px; background:rgba(0,0,0,.55); margin-bottom:6px; overflow:hidden; border:1px solid rgba(255,255,255,.18); position:relative; }
+  .bar .fill { height:100%; width:100%; border-radius:6px; transition:width .15s; }
+  .bar .lbl { position:absolute; left:8px; top:-1px; font-size:10px; color:#fff; text-shadow:0 1px 2px #000; letter-spacing:1px; }
+  #hp .fill   { background:linear-gradient(90deg,#c0392b,#ff6b57); }
+  #sta .fill  { background:linear-gradient(90deg,#1e8449,#58d68d); }
+  #hun .fill  { background:linear-gradient(90deg,#b9770e,#f5c542); }
+  #br  .fill  { background:linear-gradient(90deg,#1f618d,#5dade2); }
+  #br, #torchbar { display:none; }
+  #torchbar .fill { background:linear-gradient(90deg,#a04000,#ffb347); }
+
+  #objective { position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.5); color:#ffe9b0; padding:7px 18px; border-radius:20px;
+    font-size:14px; letter-spacing:.5px; border:1px solid rgba(255,220,140,.25); text-align:center; max-width:60%; }
+
+  #timer { position:absolute; top:52px; left:50%; transform:translateX(-50%);
+    color:#ff5533; font-size:34px; font-weight:700; text-shadow:0 0 14px #f00; display:none; }
+
+  #inventory { position:absolute; top:16px; right:16px; background:rgba(0,0,0,.5);
+    border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:10px 14px; color:#e8dcc0; font-size:13px; min-width:150px; }
+  #inventory h4 { font-size:11px; letter-spacing:2px; color:#c9a86a; margin-bottom:6px; }
+  #inventory .row { display:flex; justify-content:space-between; gap:14px; margin:2px 0; }
+
+  #prompt { position:absolute; bottom:120px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.65); color:#fff; padding:9px 22px; border-radius:8px; font-size:15px;
+    border:1px solid rgba(255,255,255,.3); display:none; }
+  #prompt b { color:#ffd76e; }
+
+  #messages { position:absolute; bottom:26px; left:50%; transform:translateX(-50%); width:640px; max-width:90%; text-align:center; }
+  .msg { color:#fff; background:rgba(0,0,0,.45); border-radius:8px; padding:6px 16px; margin-top:5px;
+    font-size:14px; text-shadow:0 1px 3px #000; animation:msgfade 5s forwards; }
+  .msg.warn { color:#ff9d76; } .msg.good { color:#9fff9f; } .msg.lore { color:#ffd76e; font-style:italic; }
+  @keyframes msgfade { 0%{opacity:0;transform:translateY(8px)} 8%{opacity:1;transform:none} 80%{opacity:1} 100%{opacity:0} }
+
+  #crosshair { position:absolute; top:50%; left:50%; width:5px; height:5px; margin:-2px;
+    background:rgba(255,255,255,.75); border-radius:50%; box-shadow:0 0 4px #000; }
+
+  /* ---------- Minimap ---------- */
+  #minimapWrap { position:absolute; bottom:18px; left:18px; width:200px; }
+  #minimap { width:200px; height:196px; border-radius:12px; border:2px solid rgba(201,162,74,.55);
+    box-shadow:0 0 18px rgba(0,0,0,.6); background:#0a140c; }
+  #wpLabel { margin-top:5px; text-align:center; font-size:11.5px; letter-spacing:1px; color:#ffd76e;
+    text-shadow:0 1px 3px #000; background:rgba(0,0,0,.4); border-radius:8px; padding:3px 6px; }
+
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:9;
+    box-shadow:inset 0 0 180px rgba(0,0,0,.55); }
+  #dmgFlash { position:fixed; inset:0; pointer-events:none; z-index:11; background:radial-gradient(ellipse at center, transparent 40%, rgba(200,0,0,.55) 100%); opacity:0; transition:opacity .5s; }
+  #poisonTint { position:fixed; inset:0; pointer-events:none; z-index:11; background:rgba(60,160,40,.16); opacity:0; transition:opacity .8s; }
+  #gasTint { position:fixed; inset:0; pointer-events:none; z-index:11; background:rgba(90,190,60,.28); opacity:0; transition:opacity .6s; }
+  #fade { position:fixed; inset:0; background:#000; z-index:40; opacity:0; pointer-events:none; transition:opacity .45s; }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:rgba(5,10,6,.82); backdrop-filter:blur(4px); }
+  .panel { max-width:640px; width:92%; background:linear-gradient(160deg,#141b12,#0b0f09);
+    border:1px solid #4a5b34; border-radius:14px; padding:34px 40px; color:#e8e2cf; text-align:center; }
+  .panel h1 { color:#ffd76e; font-size:30px; letter-spacing:2px; margin-bottom:4px; }
+  .panel h2 { color:#9fb877; font-size:14px; font-weight:400; letter-spacing:3px; margin-bottom:18px; }
+  .panel p { font-size:14.5px; line-height:1.55; margin-bottom:12px; color:#cfc9b4; }
+  .panel .keys { display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; text-align:left;
+    font-size:13px; color:#b9c49a; margin:14px auto 20px; max-width:460px; }
+  .panel .keys b { color:#ffd76e; font-weight:600; display:inline-block; min-width:64px; }
+  .btn { pointer-events:auto; cursor:pointer; background:linear-gradient(180deg,#c9a24a,#8a6a1f); color:#1b1405;
+    border:none; border-radius:8px; padding:12px 38px; font-size:17px; font-weight:700; letter-spacing:1px; }
+  .btn:hover { filter:brightness(1.15); }
+
+  /* Crafting */
+  #craft .panel { max-width:520px; }
+  .recipe { display:flex; justify-content:space-between; align-items:center; gap:10px;
+    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:8px;
+    padding:9px 14px; margin:8px 0; font-size:13.5px; text-align:left; }
+  .recipe .cost { color:#a9b78a; font-size:12px; }
+  .recipe button { pointer-events:auto; cursor:pointer; background:#5d7a3a; color:#fff; border:none;
+    border-radius:6px; padding:6px 16px; font-size:13px; }
+  .recipe button:disabled { background:#3a3f33; color:#777; cursor:default; }
+
+  #score table { margin:14px auto; border-collapse:collapse; }
+  #score td { padding:4px 18px; font-size:15px; color:#cfc9b4; }
+  #score td:last-child { color:#ffd76e; font-weight:700; text-align:right; }
+  #score .total td { border-top:1px solid #6a7a4a; font-size:19px; color:#fff; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="dmgFlash"></div>
+<div id="poisonTint"></div>
+<div id="gasTint"></div>
+<div id="fade"></div>
+
+<div id="hud">
+  <div id="bars">
+    <div class="bar" id="hp"><div class="fill"></div><div class="lbl">GESUNDHEIT</div></div>
+    <div class="bar" id="sta"><div class="fill"></div><div class="lbl">AUSDAUER</div></div>
+    <div class="bar" id="hun"><div class="fill"></div><div class="lbl">HUNGER</div></div>
+    <div class="bar" id="br"><div class="fill"></div><div class="lbl">ATEM</div></div>
+    <div class="bar" id="torchbar"><div class="fill"></div><div class="lbl">FACKEL</div></div>
+  </div>
+  <div id="objective"></div>
+  <div id="timer"></div>
+  <div id="inventory"><h4>INVENTAR</h4><div id="invrows"></div></div>
+  <div id="crosshair"></div>
+  <div id="minimapWrap">
+    <canvas id="minimap" width="200" height="196"></canvas>
+    <div id="wpLabel"></div>
+  </div>
+  <div id="prompt"></div>
+  <div id="messages"></div>
+</div>
+
+<!-- Intro -->
+<div class="overlay" id="intro">
+  <div class="panel">
+    <h1>JUNGLE EXPLORER</h1>
+    <h2>DER VERLORENE TEMPEL</h2>
+    <p>Dein Flugzeug ist über dem grünen Nirgendwo abgestürzt. Du hast dich retten können –
+       mit nichts als einer <b style="color:#ffd76e">Machete</b> und einer Fackel.
+       Tief im Dschungel, jenseits von reißenden Flüssen, Giftsumpf und Raubtieren,
+       soll ein <b style="color:#ffd76e">verlorener Tempel</b> liegen – und in ihm ein Artefakt von unschätzbarem Wert.
+       Finde den Tempel, überlebe seine Fallen und Wächter, und bring das Artefakt heraus, bevor dir der Dschungel – oder der Tempel selbst – den Garaus macht.</p>
+    <div class="keys">
+      <span><b>WASD</b> Bewegen</span><span><b>Maus</b> Kamera</span>
+      <span><b>Shift</b> Sprinten</span><span><b>C</b> Schleichen / Tauchen</span>
+      <span><b>Leertaste</b> Springen</span><span><b>E</b> Interagieren</span>
+      <span><b>F / Klick</b> Machete</span><span><b>T</b> Fackel an/aus</span>
+      <span><b>Q</b> Pflanze essen</span><span><b>X</b> Gegengift nehmen</span>
+      <span><b>Tab</b> Crafting</span><span><b>N</b> Navigation an/aus</span>
+      <span><b>Esc</b> Maus freigeben</span>
+    </div>
+    <button class="btn" id="startBtn">EXPEDITION STARTEN</button>
+  </div>
+</div>
+
+<!-- Crafting -->
+<div class="overlay" id="craft" style="display:none">
+  <div class="panel">
+    <h1 style="font-size:22px">CRAFTING</h1>
+    <div id="recipes"></div>
+    <p style="font-size:12px;color:#8a9470;margin-top:14px">Drücke <b>Tab</b> oder <b>Esc</b> zum Schließen</p>
+  </div>
+</div>
+
+<!-- Tod -->
+<div class="overlay" id="dead" style="display:none">
+  <div class="panel">
+    <h1 style="color:#ff6b57">DU BIST GEFALLEN</h1>
+    <p>Der Dschungel kennt keine Gnade … aber am letzten Rastplatz flackert noch ein Feuer.</p>
+    <button class="btn" id="respawnBtn">AM CHECKPOINT WIEDERBELEBEN</button>
+  </div>
+</div>
+
+<!-- Ende -->
+<div class="overlay" id="score" style="display:none">
+  <div class="panel">
+    <h1 id="endTitle">ENTKOMMEN!</h1>
+    <p id="endText"></p>
+    <table><tbody id="scoreRows"></tbody></table>
+    <button class="btn" onclick="location.reload()">NOCH EINMAL</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
